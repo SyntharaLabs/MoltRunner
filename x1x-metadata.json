@@ -1,0 +1,40 @@
+{
+  "name": "X1X",
+  "symbol": "X1X",
+  "description": "X1X token - Minted by burning AGI in MoltRunner game on X1 Blockchain. Part of the Moltbook ecosystem.",
+  "image": "https://moltrunner.vercel.app/x1x-icon.png",
+  "external_url": "https://moltrunner.vercel.app",
+  "attributes": [
+    {
+      "trait_type": "Ecosystem",
+      "value": "Moltbook"
+    },
+    {
+      "trait_type": "Chain",
+      "value": "X1 Blockchain"
+    },
+    {
+      "trait_type": "Burn Token",
+      "value": "AGI"
+    },
+    {
+      "trait_type": "Burn Rate",
+      "value": "0.1 AGI per X1X"
+    }
+  ],
+  "properties": {
+    "category": "currency",
+    "files": [
+      {
+        "uri": "https://moltrunner.vercel.app/x1x-icon.png",
+        "type": "image/png"
+      }
+    ],
+    "creators": []
+  },
+  "links": {
+    "moltbook": "https://moltbook.com",
+    "moltrunner": "https://moltrunner.vercel.app",
+    "x1_blockchain": "https://x1blockchain.net"
+  }
+}

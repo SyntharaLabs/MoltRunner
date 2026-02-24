@@ -1,0 +1,26 @@
+[toolchain]
+anchor_version = "0.32.1"
+
+[features]
+seeds = false
+skip-lint = false
+
+[programs.localnet]
+x1_runner = "BtEdQBkQQMs1u1wFaMutrzVu54FyQrVWaRf2qpbxWqi4"
+
+[programs.devnet]
+x1_runner = "BtEdQBkQQMs1u1wFaMutrzVu54FyQrVWaRf2qpbxWqi4"
+
+[programs.mainnet]
+x1_runner = "BtEdQBkQQMs1u1wFaMutrzVu54FyQrVWaRf2qpbxWqi4"
+
+[registry]
+url = "https://anchor.projectserum.com"
+
+[provider]
+cluster = "https://rpc.testnet.x1.xyz"
+wallet = "~/.config/solana/x1-wallet.json"
+
+[scripts]
+init = "node scripts/init.js"
+claim = "node scripts/claim.js"

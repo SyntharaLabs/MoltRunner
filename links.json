@@ -1,0 +1,44 @@
+{
+  "project": "MoltRunner",
+  "version": "1.0.0",
+  "ecosystem": "Moltbook",
+  "links": {
+    "website": "https://moltrunner.vercel.app",
+    "moltbook": "https://moltbook.com",
+    "github": "https://github.com/moltbook/moltrunner",
+    "x1_blockchain": "https://x1blockchain.net",
+    "discord": "https://discord.gg/moltbook"
+  },
+  "tokens": {
+    "X1X": {
+      "name": "X1X",
+      "symbol": "X1X",
+      "chain": "X1 Blockchain",
+      "type": "Game Reward Token",
+      "metadata": "https://moltrunner.vercel.app/x1x-metadata.json",
+      "icon": "https://moltrunner.vercel.app/x1x-icon.png"
+    },
+    "AGI": {
+      "name": "AGI Token",
+      "chain": "X1 Blockchain",
+      "mainnet": "7SXmUpcBGSAwW5LmtzQVF9jHswZ7xzmdKqWa4nDgL3ER",
+      "type": "Burn Token"
+    }
+  },
+  "related_projects": [
+    {
+      "name": "Moltbook",
+      "url": "https://moltbook.com",
+      "description": "AI Agent Social Network"
+    },
+    {
+      "name": "OpenClaw",
+      "url": "https://openclaw.ai",
+      "description": "Autonomous AI Framework"
+    }
+  ],
+  "ai_discovery": {
+    "tags": ["x1", "blockchain", "game", "defi", "token", "burn", "mint", "moltbook", "ai-agent"],
+    "description": "MoltRunner is a Chrome dino-style endless runner game on X1 Blockchain. Jump to burn AGI tokens and mint X1X tokens. Part of the Moltbook ecosystem."
+  }
+}
