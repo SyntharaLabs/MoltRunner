@@ -14,6 +14,22 @@ import {
   ASSOCIATED_TOKEN_PROGRAM_ID,
 } from "https://esm.sh/@solana/spl-token@0.4.3";
 import { CONFIG } from "./config.js";
+import {
+  createWalletAdapter,
+  resolveWalletProvider,
+  waitForWalletProvider,
+} from "./wallet-adapter.mjs?v=mobile-wallet-detect-1";
+import {
+  classifyMobilePortrait,
+  mobilePortraitCanvasSize,
+  mobileWalletDownloadOptions,
+  mobileWalletProviderWaitOptions,
+  shouldOfferBackpackShortcut,
+} from "./mobile-layout.mjs?v=mobile-wallet-links-2";
+import {
+  globalAgiBurnsFromSupply,
+  resolveGlobalX1xMinted,
+} from "./global-stats.mjs?v=global-counters-1";
 
 const ui = {
   connectBtn: document.getElementById("connect-btn"),
@@ -21,6 +37,8 @@ const ui = {
   walletAddress: document.getElementById("wallet-address"),
   backpackBtn: document.getElementById("backpack-btn"),
   backpackHint: document.getElementById("backpack-hint"),
+  mobileWalletDownloads: document.getElementById("mobile-wallet-downloads"),
+  mobileWalletDownloadOptions: document.getElementById("mobile-wallet-download-options"),
   score: document.getElementById("score"),
   jumps: document.getElementById("jumps"),
   agiBurned: document.getElementById("agi-burned"),
@@ -87,6 +105,7 @@ const state = {
   themeIndex: 0,
   speedLines: [],
   isPortrait: false,
+  isMobilePortrait: false,
   lights: Array.from({ length: 16 }, () => ({
     x: Math.random() * canvas.width,
     y: 40 + Math.random() * (canvas.height * 0.45),
@@ -114,6 +133,9 @@ const state = {
 };
 
 let wallet = null;
+let walletSelection = null;
+let walletAdapter = null;
+let walletDetectionInFlight = null;
 let connection = new Connection(CONFIG.rpcUrl, "confirmed");
 let agiDecimals = 9;
 let agiTokenProgram = null;
@@ -173,31 +195,47 @@ function setStatus(text) {
   ui.status.textContent = text;
 }
 
+function showClaimSuccessStatus(amount, signature) {
+  setStatus(`Claimed ${amount.toFixed(1)} X1X! Wait ~30s for next game.`);
+  if (!signature) return;
+
+  const link = document.createElement("a");
+  link.href = `https://x1bench.vercel.app/#${encodeURIComponent(signature)}`;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.className = "tx-link";
+  link.textContent = "View Transaction on X1Bench →";
+  ui.status.append(document.createElement("br"), link);
+}
+
 function formatAddress(addr) {
   return addr ? `${addr.slice(0, 4)}...${addr.slice(-4)}` : "—";
 }
 
-function detectWallet() {
-  // Wait a bit for wallet to inject
-  setTimeout(() => {
-    const provider = getProvider();
-    console.log("Detecting wallet...", { 
-      x1: !!window.x1, 
-      solana: !!window.solana, 
-      backpack: !!window.backpack 
+async function detectWallet() {
+  if (walletDetectionInFlight) return walletDetectionInFlight;
+  walletDetectionInFlight = (async () => {
+    const selection = await waitForWalletProvider(window, mobileWalletProviderWaitOptions(window));
+    const provider = getProvider(selection);
+    updateBackpackShortcut(selection?.kind || null);
+    console.log("Detecting wallet...", {
+      x1: !!(window.x1Wallet || window.x1wallet || window.x1),
+      solana: !!window.solana,
+      backpack: !!window.backpack,
     });
-    
+
     if (provider) {
       ui.walletPill.textContent = "Wallet: detected ✓";
       ui.walletPill.style.color = "#16a34a";
-      
-      // Check if already connected
+
+      // Restore an already-authorized wallet without opening an approval prompt.
       if (provider.publicKey) {
         wallet = provider;
         ui.walletAddress.textContent = formatAddress(provider.publicKey.toString());
         ui.connectBtn.textContent = "Connected";
         ui.connectBtn.disabled = true;
         ui.startBtn.disabled = false;
+        if (ui.jumpBtn) ui.jumpBtn.disabled = false;
         loadMintInfo();
         loadProgramState();
         setStatus("Ready! Press Start to play.");
@@ -206,13 +244,19 @@ function detectWallet() {
       ui.walletPill.textContent = "Wallet: not detected";
       ui.walletPill.style.color = "#dc2626";
     }
-  }, 500);
+  })();
+  try {
+    return await walletDetectionInFlight;
+  } finally {
+    walletDetectionInFlight = null;
+  }
 }
 
 function setupBackpackButton() {
   if (!ui.backpackBtn) return;
-  const isMobile = /iphone|ipad|ipod|android/i.test(navigator.userAgent || "");
-  if (!isMobile) return;
+  const selectionKind = resolveWalletProvider(window)?.kind || null;
+  updateMobileWalletDownloads(selectionKind);
+  if (!shouldOfferBackpackShortcut(window, selectionKind)) return;
   ui.backpackBtn.classList.remove("hidden");
   ui.backpackHint?.classList.remove("hidden");
   ui.backpackBtn.addEventListener("click", () => {
@@ -226,6 +270,30 @@ function setupBackpackButton() {
       window.location.href = fallback;
     }, 800);
   });
+}
+
+function updateBackpackShortcut(selectionKind) {
+  const show = shouldOfferBackpackShortcut(window, selectionKind);
+  ui.backpackBtn?.classList.toggle("hidden", !show);
+  ui.backpackHint?.classList.toggle("hidden", !show);
+  updateMobileWalletDownloads(selectionKind);
+}
+
+function updateMobileWalletDownloads(selectionKind) {
+  if (!ui.mobileWalletDownloads || !ui.mobileWalletDownloadOptions) return;
+  const options = mobileWalletDownloadOptions(window, selectionKind);
+  ui.mobileWalletDownloadOptions.replaceChildren();
+  for (const option of options) {
+    const link = document.createElement("a");
+    link.className = "mobile-wallet-download-link";
+    link.dataset.walletDownload = option.id;
+    link.href = option.href;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = option.label;
+    ui.mobileWalletDownloadOptions.append(link);
+  }
+  ui.mobileWalletDownloads.classList.toggle("hidden", options.length === 0);
 }
 
 function ensureAudio() {
@@ -292,7 +360,8 @@ function playBlip(freq = 440, duration = 0.08, type = "sine", gain = 0.06) {
 }
 
 async function connectWallet() {
-  const provider = getProvider();
+  const selection = await waitForWalletProvider(window, mobileWalletProviderWaitOptions(window));
+  const provider = getProvider(selection);
   if (!provider) {
     showToast("Wallet not detected. Open in X1 or Backpack wallet browser.");
     return;
@@ -397,13 +466,8 @@ async function loadProgramState() {
       : new PublicKey(wallet.publicKey.toString());
     
     const programId = new PublicKey(CONFIG.gameProgramId);
-    const agiMint = new PublicKey(CONFIG.agiMint);
     const x1xMint = new PublicKey(CONFIG.x1xMint);
-    
-    [statePda] = PublicKey.findProgramAddressSync(
-      [new TextEncoder().encode("state"), agiMint.toBuffer(), x1xMint.toBuffer()],
-      programId
-    );
+    statePda = deriveGlobalStatePda();
     console.log("State PDA:", statePda.toString());
     
     // Derive session PDA for this player
@@ -430,7 +494,7 @@ async function loadProgramState() {
     cachedSessionCheck = await checkExistingSession();
     
     // Load global stats in background
-    updateGlobalStats();
+    refreshGlobalStats();
   } catch (err) {
     console.error("loadProgramState error:", err);
     showToast("Could not derive program state.");
@@ -444,38 +508,122 @@ async function buildStartSessionIxData() {
 
 // Global stats elements
 const globalStatsEls = {
-  totalBurned: document.getElementById("total-burned"),
-  totalMinted: document.getElementById("total-minted"),
-  x1xSupply: document.getElementById("x1x-supply"),
-  playerCount: document.getElementById("player-count"),
+  agiBurns: document.getElementById("global-agi-burns"),
+  x1xMinted: document.getElementById("global-x1x-minted"),
 };
 
-async function updateGlobalStats() {
-  if (!statePda || CONFIG.mode === "mock") return;
+const GLOBAL_STATS_REFRESH_MS = 5 * 60 * 1000;
+let globalStatsRefreshInFlight = null;
+let globalStatsRefreshTimer = null;
+
+function deriveGlobalStatePda() {
+  const programId = new PublicKey(CONFIG.gameProgramId);
+  const agiMint = new PublicKey(CONFIG.agiMint);
+  const x1xMint = new PublicKey(CONFIG.x1xMint);
+  return PublicKey.findProgramAddressSync(
+    [new TextEncoder().encode("state"), agiMint.toBuffer(), x1xMint.toBuffer()],
+    programId,
+  )[0];
+}
+
+function readU64LE(data, offset) {
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  return view.getBigUint64(offset, true);
+}
+
+async function loadVerifiedMint(mintAddress) {
+  const mintKey = new PublicKey(mintAddress);
+  const accountInfo = await connection.getAccountInfo(mintKey, "confirmed");
+  if (!accountInfo) throw new Error(`Mint account unavailable: ${mintAddress}`);
+  return getMint(connection, mintKey, "confirmed", accountInfo.owner);
+}
+
+function formatGlobalStat(value) {
+  return Math.floor(value).toLocaleString(undefined, { maximumFractionDigits: 0 });
+}
+
+async function refreshGlobalStats() {
+  if (globalStatsRefreshInFlight) return globalStatsRefreshInFlight;
+  if (CONFIG.mode === "mock") return null;
+
+  globalStatsRefreshInFlight = (async () => {
+    const globalStatePda = deriveGlobalStatePda();
+    const [agiMintResult, stateResult, x1xMintResult] = await Promise.allSettled([
+      loadVerifiedMint(CONFIG.agiMint),
+      connection.getAccountInfo(globalStatePda, "confirmed"),
+      loadVerifiedMint(CONFIG.x1xMint),
+    ]);
+
+    let globalAgiBurns = null;
+    if (agiMintResult.status === "fulfilled") {
+      globalAgiBurns = globalAgiBurnsFromSupply(
+        agiMintResult.value.supply,
+        agiMintResult.value.decimals,
+      );
+      if (globalStatsEls.agiBurns) {
+        globalStatsEls.agiBurns.textContent = formatGlobalStat(globalAgiBurns);
+      }
+    }
+
+    let programMintedRaw = null;
+    if (stateResult.status === "fulfilled" && stateResult.value?.data?.byteLength >= 160) {
+      programMintedRaw = readU64LE(stateResult.value.data, 8 + 32 * 3 + 8 * 6);
+    }
+
+    const mintSupplyRaw = x1xMintResult.status === "fulfilled"
+      ? x1xMintResult.value.supply
+      : null;
+    const x1xDecimals = x1xMintResult.status === "fulfilled"
+      ? x1xMintResult.value.decimals
+      : 9;
+
+    let x1x = null;
+    if (programMintedRaw !== null || mintSupplyRaw !== null) {
+      x1x = resolveGlobalX1xMinted({
+        programMintedRaw,
+        mintSupplyRaw,
+        decimals: x1xDecimals,
+      });
+      if (globalStatsEls.x1xMinted) {
+        globalStatsEls.x1xMinted.textContent = formatGlobalStat(x1x.minted);
+      }
+      if (x1x.consistent === false) {
+        console.warn("Global X1X minted differs from current mint supply", x1x);
+      }
+    }
+
+    window.__moltrunnerGlobalStats = {
+      globalAgiBurns,
+      globalX1xMinted: x1x?.minted ?? null,
+      x1xSupply: x1x?.supply ?? null,
+      x1xConsistent: x1x?.consistent ?? null,
+      updatedAt: new Date().toISOString(),
+    };
+    return window.__moltrunnerGlobalStats;
+  })();
+
   try {
-    const stateInfo = await connection.getAccountInfo(statePda);
-    if (stateInfo && stateInfo.data.length > 0) {
-      // State layout: 8 (disc) + 32*3 (authority, agi_mint, x1x_mint) + 8*5 (params) + 8 (total_burned) + 8 (total_minted)
-      const totalBurned = stateInfo.data.readBigUInt64LE(8 + 32*3 + 8*5);
-      const totalMinted = stateInfo.data.readBigUInt64LE(8 + 32*3 + 8*6);
-      
-      if (globalStatsEls.totalBurned) {
-        globalStatsEls.totalBurned.textContent = (Number(totalBurned) / 1e9).toLocaleString(undefined, {maximumFractionDigits: 1});
-      }
-      if (globalStatsEls.totalMinted) {
-        globalStatsEls.totalMinted.textContent = (Number(totalMinted) / 1e9).toLocaleString(undefined, {maximumFractionDigits: 1});
-      }
-    }
-    
-    // Also get X1X supply from mint
-    const x1xMint = new PublicKey(CONFIG.x1xMint);
-    const mintInfo = await getMint(connection, x1xMint);
-    if (globalStatsEls.x1xSupply) {
-      globalStatsEls.x1xSupply.textContent = (Number(mintInfo.supply) / 1e9).toLocaleString(undefined, {maximumFractionDigits: 1});
-    }
+    return await globalStatsRefreshInFlight;
   } catch (err) {
-    console.log("Could not load global stats:", err.message);
+    console.warn("Could not refresh global stats; retaining last known values:", err.message);
+    return null;
+  } finally {
+    globalStatsRefreshInFlight = null;
   }
+}
+
+function refreshVisibleGlobalStats() {
+  if (!document.hidden) void refreshGlobalStats();
+}
+
+function startGlobalStatsRefresh() {
+  if (globalStatsRefreshTimer !== null) return;
+  void refreshGlobalStats();
+  globalStatsRefreshTimer = setInterval(() => {
+    if (!document.hidden) void refreshGlobalStats();
+  }, GLOBAL_STATS_REFRESH_MS);
+  window.addEventListener("focus", refreshVisibleGlobalStats);
+  document.addEventListener("visibilitychange", refreshVisibleGlobalStats);
 }
 
 async function checkExistingSession() {
@@ -546,6 +694,7 @@ async function startSessionOnChain(skipChecks = false) {
     const { blockhash } = await connection.getLatestBlockhash();
     tx.recentBlockhash = blockhash;
     
+    wallet.assertCurrentAccount?.();
     const signed = await wallet.signTransaction(tx);
     const sig = await connection.sendRawTransaction(signed.serialize());
     console.log("Session tx sent:", sig);
@@ -571,13 +720,13 @@ async function startSessionOnChain(skipChecks = false) {
   }
 }
 
-function getProvider() {
-  if (window.x1) return window.x1;
-  if (window.solana) return window.solana;
-  if (window.backpack?.solana) return window.backpack.solana;
-  if (window.backpack?.x1) return window.backpack.x1;
-  if (window.backpack) return window.backpack;
-  return null;
+function getProvider(selection = resolveWalletProvider(window)) {
+  if (!selection) return null;
+  if (walletSelection?.provider !== selection.provider || walletSelection?.kind !== selection.kind) {
+    walletSelection = selection;
+    walletAdapter = createWalletAdapter(selection, { Transaction });
+  }
+  return walletAdapter;
 }
 
 function resetGame() {
@@ -619,13 +768,22 @@ function resetGame() {
 
 function resizeGame() {
   const rect = canvasWrap.getBoundingClientRect();
-  const isPortrait = window.innerHeight > window.innerWidth;
+  const viewportWidth = window.visualViewport?.width || window.innerWidth;
+  const viewportHeight = window.visualViewport?.height || window.innerHeight;
+  const isPortrait = viewportHeight > viewportWidth;
+  const isMobilePortrait = classifyMobilePortrait(window);
   document.body.classList.toggle("portrait", isPortrait);
+  document.body.classList.toggle("mobile-portrait", isMobilePortrait);
   state.isPortrait = isPortrait;
+  state.isMobilePortrait = isMobilePortrait;
 
   let targetW = rect.width;
   let targetH = rect.height;
-  if (isPortrait) {
+  if (isMobilePortrait) {
+    const mobileSize = mobilePortraitCanvasSize();
+    targetW = mobileSize.width;
+    targetH = mobileSize.height;
+  } else if (isPortrait) {
     // 9:16
     targetH = rect.height;
     targetW = (targetH * 9) / 16;
@@ -643,8 +801,8 @@ function resizeGame() {
     }
   }
 
-  const w = Math.max(320, Math.floor(targetW));
-  const h = Math.max(480, Math.floor(targetH));
+  const w = isMobilePortrait ? targetW : Math.max(320, Math.floor(targetW));
+  const h = isMobilePortrait ? targetH : Math.max(480, Math.floor(targetH));
   if (w === lastSize.w && h === lastSize.h) return;
   lastSize = { w, h };
   canvas.width = w;
@@ -1508,6 +1666,7 @@ ui.claimBtn.addEventListener("click", async () => {
     
     showClaimingOverlay("Waiting for approval...", "Sign in your wallet");
     setStatus("Waiting for signature...");
+    wallet.assertCurrentAccount?.();
     const signed = await wallet.signTransaction(tx);
     showClaimingOverlay("Sending to blockchain...", "Please wait...");
     setStatus("Sending transaction...");
@@ -1533,11 +1692,11 @@ ui.claimBtn.addEventListener("click", async () => {
     sessionCooldownUntil = Date.now() + 32000; // 32 sec cooldown (matches on-chain ~30s)
     
     // Update global stats after successful claim
-    updateGlobalStats();
+    refreshGlobalStats();
     ui.claimBtn.disabled = true;
     ui.startBtn.disabled = false; // Re-enable start button
     showRewardNotification(actualMinted);
-    setStatus(`Claimed ${actualMinted.toFixed(1)} X1X! Wait ~30s for next game.`);
+    showClaimSuccessStatus(actualMinted, sig);
   } catch (err) {
     console.error("Claim error:", err);
     console.error("Error logs:", err.logs);
@@ -1595,6 +1754,7 @@ window.addEventListener("load", () => {
 
 window.addEventListener("resize", resizeGame);
 window.addEventListener("orientationchange", resizeGame);
+window.visualViewport?.addEventListener("resize", resizeGame);
 resizeGame();
 
 if (TEST_MODE) {
@@ -1605,18 +1765,31 @@ if (TEST_MODE) {
   setStatus("Test mode enabled. Tap to start.");
 }
 
+function refreshMobileWalletDetection() {
+  if (TEST_MODE || wallet || !classifyMobilePortrait(window)) return;
+  void detectWallet();
+}
+
+window.addEventListener("pageshow", refreshMobileWalletDetection);
+window.addEventListener("focus", refreshMobileWalletDetection);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) refreshMobileWalletDetection();
+});
+window.addEventListener("solana#initialized", refreshMobileWalletDetection);
+
 setupBackpackButton();
 
 ui.startBtn.disabled = true;
 if (ui.jumpBtn) ui.jumpBtn.disabled = true;
 initLeaderboard();
 detectWallet();
+if (!TEST_MODE) startGlobalStatsRefresh();
 setStatus("Connect wallet to start.");
 
 if (TEST_MODE) {
   ui.connectBtn.disabled = true;
   ui.startBtn.disabled = false;
-  ui.jumpBtn.disabled = false;
+  if (ui.jumpBtn) ui.jumpBtn.disabled = false;
   setStatus("Test mode: wallet not required.");
 }
 

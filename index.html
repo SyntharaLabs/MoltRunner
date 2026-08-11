@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=mobile-wallet-links-2" />
 </head>
 <body>
   <header class="topbar">
@@ -29,6 +29,11 @@
         <button id="connect-btn" class="btn primary">Connect Wallet</button>
       </div>
       <div class="backpack-hint hidden" id="backpack-hint">Best experience in Backpack browser</div>
+      <div id="mobile-wallet-downloads" class="mobile-wallet-downloads hidden" aria-label="Mobile wallet downloads">
+        <strong>Need a mobile wallet?</strong>
+        <div id="mobile-wallet-download-options" class="mobile-wallet-download-options"></div>
+        <span>MoltRunner uses X1 Mainnet automatically.</span>
+      </div>
     </div>
   </header>
 
@@ -83,6 +88,7 @@
         </div>
         
         <div class="controls">
+          <button id="jump-btn" class="mobile-jump-btn" type="button" aria-label="Jump" disabled>JUMP</button>
           <div id="status" class="status">Connect wallet to start</div>
         </div>
         
@@ -98,6 +104,12 @@
             <div class="instruction-item"><span class="instruction-icon">🤖</span> Anti-bot: 30s cooldown</div>
             <div class="instruction-item"><span class="instruction-icon">✅</span> Session approval required</div>
           </div>
+          <div class="mobile-instructions">
+            <div class="mobile-instruction"><span>👆</span> Tap the big JUMP button to dodge enemies</div>
+            <div class="mobile-instruction"><span>🔥</span> 0.1 AGI → 1 X1X per jump</div>
+            <div class="mobile-instruction"><span>💰</span> Claim after game over</div>
+            <div class="mobile-instruction-note">XNT gas · one session approval · 30s cooldown</div>
+          </div>
         </div>
       </section>
 
@@ -111,16 +123,12 @@
           <div class="card-title">📊 Global Stats</div>
           <div class="stats-grid">
             <div class="stat-item">
-              <div class="label">Total Burned</div>
-              <div id="total-burned" class="value">0</div>
+              <div class="label">Global AGI Burns</div>
+              <div id="global-agi-burns" class="value">—</div>
             </div>
             <div class="stat-item">
-              <div class="label">Total Minted</div>
-              <div id="total-minted" class="value">0</div>
-            </div>
-            <div class="stat-item">
-              <div class="label">X1X Supply</div>
-              <div id="x1x-supply" class="value">0</div>
+              <div class="label">Global X1X Minted</div>
+              <div id="global-x1x-minted" class="value">—</div>
             </div>
           </div>
         </div>
@@ -141,6 +149,6 @@
 
   <div id="toast" class="toast hidden"></div>
   <div id="reward-notify" class="reward-notify hidden">✓ Rewards Claimed!</div>
-  <script type="module" src="game.js"></script>
+  <script type="module" src="game.js?v=mobile-wallet-links-2"></script>
 </body>
 </html>
